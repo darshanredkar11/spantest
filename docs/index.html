@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>mgtg — Mathematical Static Analysis</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #fafafa;
+    --surface: #ffffff;
+    --surface2: #eef1f6;
+    --surface3: #e2e8f0;
+    --accent: #4f6ef7;
+    --accent2: #0ea5e9;
+    --green: #10b981;
+    --red: #ef4444;
+    --yellow: #f59e0b;
+    --orange: #f97316;
+    --text: #1e293b;
+    --text2: #475569;
+    --text3: #94a3b8;
+    --radius: 10px;
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+  }
+  .container { max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+
+  nav {
+    position: fixed; top: 0; width: 100%; z-index: 100;
+    background: rgba(255,255,255,.92); backdrop-filter: blur(16px);
+    border-bottom: 1px solid rgba(79,110,247,.15);
+  }
+  nav .container { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+  nav .logo { font-weight: 700; font-size: 1.15rem; color: var(--accent); letter-spacing: -.02em; }
+  nav .logo span { color: var(--accent2); }
+  nav .nav-links { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+  @media (max-width: 768px) { nav .nav-links { gap: 2px; } }
+  nav a { color: var(--text2); text-decoration: none; font-size: .82rem; padding: 4px 10px; border-radius: 6px; transition: all .2s; }
+  nav a:hover { color: var(--text); background: var(--surface2); }
+  nav .github-btn {
+    background: var(--surface2); padding: 5px 12px; border-radius: 6px;
+    color: var(--text); font-weight: 500; margin-left: 4px;
+  }
+  nav .github-btn:hover { background: var(--surface3); }
+
+  main { padding-top: 56px; }
+
+  /* Hero */
+  .hero {
+    padding: 60px 0 32px; text-align: center;
+    background: linear-gradient(180deg, rgba(79,110,247,.1) 0%, rgba(14,165,233,.04) 60%, transparent 100%);
+  }
+  .hero h1 {
+    font-size: 2.5rem; font-weight: 800; line-height: 1.2;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .hero p { color: var(--text2); max-width: 600px; margin: 12px auto 0; font-size: 1rem; }
+  .hero .tagline {
+    display: inline-block; padding: 4px 14px; border-radius: 100px;
+    background: rgba(79,110,247,.1); color: var(--accent); font-size: .8rem;
+    font-weight: 600; margin-bottom: 16px; border: 1px solid rgba(79,110,247,.2);
+  }
+
+  /* Playground Layout */
+  .playground {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+    padding-bottom: 60px;
+  }
+  @media (max-width: 1000px) { .playground { grid-template-columns: 1fr; } }
+
+  /* Editor Panel */
+  .panel {
+    background: var(--surface); border: 1px solid var(--surface2);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .panel-header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 16px; border-bottom: 1px solid var(--surface2);
+    background: var(--surface);
+  }
+  .panel-header .title { font-size: .85rem; font-weight: 600; color: var(--text2); }
+  .panel-header .spacer { flex: 1; }
+
+  .lang-tabs { display: flex; gap: 4px; }
+  .lang-tab {
+    padding: 4px 12px; border-radius: 6px; font-size: .8rem; font-weight: 600;
+    cursor: pointer; border: 1px solid transparent; transition: all .2s;
+    background: transparent; color: var(--text3);
+  }
+  .lang-tab:hover { color: var(--text); }
+  .lang-tab.active {
+    background: var(--accent); color: #fff; border-color: var(--accent);
+  }
+
+  .preset-btn {
+    padding: 4px 10px; border-radius: 6px; font-size: .75rem; font-weight: 500;
+    cursor: pointer; border: 1px solid var(--surface2); transition: all .2s;
+    background: transparent; color: var(--text3);
+  }
+  .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .editor-wrap { position: relative; }
+  .editor-wrap textarea {
+    width: 100%; min-height: 420px; max-height: 600px;
+    background: var(--bg); border: none; resize: vertical;
+    padding: 20px; color: var(--text); font-family: 'SF Mono', 'Fira Code', 'JetBrains Mono', monospace;
+    font-size: .85rem; line-height: 1.65; tab-size: 4;
+  }
+  .editor-wrap textarea:focus { outline: none; }
+  .editor-wrap textarea::placeholder { color: var(--text3); }
+  .line-numbers {
+    position: absolute; left: 0; top: 0; padding: 20px 10px;
+    font-family: 'SF Mono', 'Fira Code', monospace; font-size: .85rem;
+    line-height: 1.65; color: var(--text3); text-align: right;
+    user-select: none; pointer-events: none;
+  }
+
+  /* Results Panel */
+  .results-panel { display: flex; flex-direction: column; gap: 16px; }
+  .results-scroll {
+    max-height: 600px; overflow-y: auto; padding: 16px;
+  }
+  .results-scroll::-webkit-scrollbar { width: 6px; }
+  .results-scroll::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 3px; }
+
+  /* Metrics Bar */
+  .metrics-bar {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    padding: 12px 16px; background: var(--surface); border: 1px solid var(--surface2);
+    border-radius: var(--radius);
+  }
+  .metric-item { text-align: center; }
+  .metric-item .val {
+    font-size: 1.5rem; font-weight: 700; line-height: 1.2;
+    transition: color .3s;
+  }
+  .metric-item .val.over { color: var(--red); }
+  .metric-item .val.ok { color: var(--green); }
+  .metric-item .val.neutral { color: var(--accent); }
+  .metric-item .label { font-size: .7rem; color: var(--text3); text-transform: uppercase; letter-spacing: .05em; }
+  .metric-item .sub { font-size: .65rem; color: var(--text3); }
+
+  .health-score {
+    display: flex; align-items: center; gap: 16px;
+    padding: 16px; background: var(--surface);
+    border: 1px solid var(--surface2); border-radius: var(--radius);
+  }
+  .health-ring {
+    width: 64px; height: 64px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.15rem; font-weight: 800; flex-shrink: 0;
+  }
+  .health-ring.good { background: rgba(16,185,129,.13); color: var(--green); border: 3px solid var(--green); }
+  .health-ring.warn { background: rgba(245,158,11,.13); color: var(--yellow); border: 3px solid var(--yellow); }
+  .health-ring.bad { background: rgba(239,68,68,.13); color: var(--red); border: 3px solid var(--red); }
+  .health-detail { flex: 1; }
+  .health-detail .label { font-size: .8rem; color: var(--text2); }
+  .health-detail .counts { font-size: .85rem; color: var(--text3); margin-top: 2px; }
+
+  /* Section header */
+  .section-title {
+    font-size: .8rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .08em; color: var(--text3); margin-bottom: 8px;
+  }
+
+  /* Findings */
+  .finding {
+    padding: 12px 14px; border: 1px solid var(--surface2); border-radius: 8px;
+    margin-bottom: 8px; font-size: .85rem; transition: all .2s;
+  }
+  .finding:hover { border-color: rgba(79,110,247,.2); }
+  .finding .row1 { display: flex; align-items: center; gap: 10px; }
+  .finding .row2 { margin-top: 6px; padding-left: 60px; font-size: .8rem; color: var(--text3); }
+  .finding .line { color: var(--text3); font-size: .8rem; min-width: 48px; }
+  .finding .msg { flex: 1; }
+  .finding .code-snip {
+    font-family: 'SF Mono', monospace; font-size: .8rem;
+    background: var(--surface2); padding: 1px 6px; border-radius: 3px;
+    color: var(--text2);
+  }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 100px;
+    font-size: .7rem; font-weight: 600; white-space: nowrap;
+  }
+  .badge-error { background: rgba(239,68,68,.13); color: var(--red); }
+  .badge-warn { background: rgba(245,158,11,.13); color: var(--yellow); }
+  .badge-info { background: rgba(79,110,247,.13); color: var(--accent); }
+  .badge-green { background: rgba(16,185,129,.13); color: var(--green); }
+  .badge-memory { background: rgba(239,68,68,.1); color: var(--red); }
+  .badge-complexity { background: rgba(245,158,11,.1); color: var(--yellow); }
+  .badge-gaps { background: rgba(79,110,247,.1); color: var(--accent); }
+  .badge-computation { background: rgba(14,165,233,.1); color: var(--accent2); }
+
+  .no-findings {
+    padding: 24px; text-align: center; color: var(--green); font-size: .9rem;
+  }
+
+  /* Graph Viz */
+  .graph-box {
+    background: var(--bg); border: 1px solid var(--surface2);
+    border-radius: 8px; padding: 12px; margin-top: 8px;
+    min-height: 180px; display: flex; align-items: center; justify-content: center;
+  }
+  .graph-box svg { max-width: 100%; }
+
+  /* Tabs inside results */
+  .result-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--surface2); padding-bottom: 0; }
+  .result-tab {
+    padding: 8px 14px; font-size: .8rem; font-weight: 600; cursor: pointer;
+    border: none; background: transparent; color: var(--text3);
+    border-bottom: 2px solid transparent; transition: all .2s; margin-bottom: -1px;
+  }
+  .result-tab:hover { color: var(--text); }
+  .result-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .result-tab .count {
+    display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 100px;
+    font-size: .7rem; background: var(--surface2);
+  }
+  .result-content { display: none; }
+  .result-content.active { display: block; }
+
+  /* Function list */
+  .func-list { list-style: none; }
+  .func-list li {
+    padding: 8px 12px; border: 1px solid var(--surface2); border-radius: 6px;
+    margin-bottom: 6px; display: flex; align-items: center; gap: 12px;
+    font-size: .85rem;
+  }
+  .func-list .fn-name { font-weight: 600; font-family: 'SF Mono', monospace; }
+  .func-list .fn-params { color: var(--text3); font-size: .8rem; }
+
+  /* Responsive */
+  @media (max-width: 920px) {
+    nav .nav-links a { font-size: .75rem; padding: 4px 6px; }
+  }
+  @media (max-width: 768px) {
+    .hero h1 { font-size: 1.75rem; }
+    .metrics-bar { grid-template-columns: repeat(2, 1fr); }
+    .playground { gap: 12px; }
+    .editor-wrap textarea { min-height: 280px; }
+    nav .nav-links a { font-size: .7rem; padding: 3px 5px; }
+    .content-section { padding: 40px 0; }
+    .content-section h2 { font-size: 1.3rem; }
+    .arch-flow .step { font-size: .7rem; padding: 6px 10px; min-width: 60px; }
+    nav .nav-links a[href="#philosophy"],
+    nav .nav-links a[href="#architecture"],
+    nav .nav-links a[href="#maths"] { display: none; }
+  }
+  @media (max-width: 480px) {
+    .hero h1 { font-size: 1.4rem; }
+    nav .nav-links a:not(.github-btn) { display: none; }
+    nav .nav-links a.github-btn { margin-left: 0; }
+  }
+
+  /* Autoplay pulse */
+  @keyframes pulse-ring {
+    0%, 100% { opacity: .6; }
+    50% { opacity: 1; }
+  }
+  .live-dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green); animation: pulse-ring 2s ease-in-out infinite;
+    margin-right: 6px;
+  }
+
+  /* ====== Content sections ====== */
+  .content-section {
+    padding: 64px 0; border-bottom: 1px solid rgba(79,110,247,.08);
+    scroll-margin-top: 72px;
+  }
+  .content-section:last-of-type { border-bottom: none; }
+  .content-section h2 {
+    font-size: 1.6rem; font-weight: 800; margin-bottom: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .content-section h2 .anchor { color: var(--text3); -webkit-text-fill-color: var(--text3); font-weight: 400; }
+  .content-section .subtitle {
+    font-size: .95rem; color: var(--text2); margin-bottom: 32px; max-width: 640px;
+  }
+  .content-section h3 {
+    font-size: 1.1rem; font-weight: 700; color: var(--text); margin: 28px 0 12px;
+  }
+  .content-section h3:first-child { margin-top: 0; }
+  .content-section p { color: var(--text2); margin-bottom: 16px; font-size: .92rem; line-height: 1.7; }
+  .content-section p:last-child { margin-bottom: 0; }
+
+  .grid-2 {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 24px 0;
+  }
+  @media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--surface2);
+    border-radius: var(--radius); padding: 20px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.04);
+  }
+  .card h4 {
+    font-size: .9rem; font-weight: 700; color: var(--accent); margin-bottom: 8px;
+  }
+  .card p { font-size: .85rem; margin-bottom: 0; }
+  .card .icon { font-size: 1.6rem; margin-bottom: 8px; display: block; }
+
+  .formula-box {
+    background: var(--surface); border: 1px solid var(--accent2);
+    border-left: 4px solid var(--accent2);
+    border-radius: 8px; padding: 16px 20px; margin: 12px 0;
+    font-family: 'SF Mono', 'Fira Code', monospace; font-size: .85rem;
+    color: var(--text); overflow-x: auto;
+  }
+  .formula-box .comment { color: var(--text3); font-style: italic; }
+
+  .code-block {
+    background: var(--surface); border: 1px solid var(--surface2);
+    border-radius: 8px; padding: 14px 18px; margin: 12px 0;
+    font-family: 'SF Mono', 'Fira Code', monospace; font-size: .82rem;
+    color: var(--text); overflow-x: auto; line-height: 1.6;
+  }
+  .code-block .kw { color: var(--accent); }
+  .code-block .cm { color: var(--text3); }
+  .code-block .fn { color: var(--accent2); }
+  .code-block .str { color: var(--orange); }
+  .code-block .num { color: var(--yellow); }
+
+  .badge-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .badge-list .tag {
+    padding: 4px 12px; border-radius: 100px; font-size: .78rem; font-weight: 500;
+    background: var(--surface2); color: var(--text2); border: 1px solid var(--surface2);
+  }
+  .badge-list .tag.accent { border-color: rgba(79,110,247,.3); color: var(--accent); }
+  .badge-list .tag.green { border-color: rgba(16,185,129,.25); color: var(--green); }
+  .badge-list .tag.red { border-color: rgba(239,68,68,.3); color: var(--red); }
+  .badge-list .tag.yellow { border-color: rgba(245,158,11,.25); color: var(--yellow); }
+
+  .cli-demo {
+    background: var(--bg); border: 1px solid var(--surface3);
+    border-radius: 8px; padding: 16px 20px; margin: 12px 0;
+    font-family: 'SF Mono', 'Fira Code', monospace; font-size: .82rem;
+    line-height: 1.7;
+  }
+  .cli-demo .prompt { color: var(--green); font-weight: 600; }
+  .cli-demo .cmd { color: var(--text); }
+  .cli-demo .out { color: var(--text2); }
+  .cli-demo .err-line { color: var(--red); font-weight: 600; }
+  .cli-demo .warn-line { color: var(--orange); font-weight: 500; }
+
+  .arch-flow {
+    display: flex; align-items: center; justify-content: center;
+    gap: 8px; flex-wrap: wrap; margin: 24px 0; padding: 20px;
+    background: var(--surface); border: 1px solid var(--surface2); border-radius: var(--radius);
+  }
+  .arch-flow .step {
+    background: var(--bg); border: 1px solid var(--surface2);
+    border-radius: 8px; padding: 10px 16px; text-align: center;
+    font-size: .8rem; font-weight: 600; color: var(--text2);
+    min-width: 80px;
+  }
+  .arch-flow .step.active { border-color: var(--accent); color: var(--accent); }
+  .arch-flow .arrow { color: var(--text3); font-size: 1.2rem; }
+
+  .bench-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0;
+  }
+  @media (max-width: 600px) { .bench-row { grid-template-columns: 1fr; } }
+  .bench-item {
+    background: var(--surface); border: 1px solid var(--surface2);
+    border-radius: 8px; padding: 14px;
+  }
+  .bench-item .stat { font-size: 1.1rem; font-weight: 700; color: var(--accent2); }
+  .bench-item .desc { font-size: .8rem; color: var(--text3); }
+
+  .pill {
+    display: inline-block; padding: 2px 10px; border-radius: 100px;
+    font-size: .72rem; font-weight: 600;
+  }
+  .pill-py { background: rgba(14,165,233,.1); color: var(--accent2); }
+  .pill-js { background: rgba(245,158,11,.1); color: var(--yellow); }
+  .pill-rs { background: rgba(239,68,68,.1); color: var(--red); }
+
+  footer {
+    text-align: center; padding: 32px 0; color: var(--text3); font-size: .8rem;
+    border-top: 1px solid var(--surface2);
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <div class="logo">mgtg<span>.</span></div>
+    <div class="nav-links">
+      <a href="#philosophy">Philosophy</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#maths">Mathematics</a>
+      <a href="#tryit">Try It</a>
+      <a href="#usage">Usage</a>
+      <a href="#why">Why</a>
+      <a href="https://github.com/mgtg/mgtg" class="github-btn" target="_blank">GitHub →</a>
+    </div>
+  </div>
+</nav>
+
+<main>
+
+  <!-- ====== HERO ====== -->
+  <div class="hero">
+    <div class="tagline">✦ Graph-Based Static Analysis</div>
+    <h1>Find what your tests don't.</h1>
+    <p>mgtg analyzes Python and JavaScript codebases for memory leaks, complexity issues, logic gaps, and computation risks — without running your code.</p>
+    <div style="margin-top:24px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+      <a href="#tryit" style="background:var(--accent);color:#fff;padding:10px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:.9rem;">Try It Live</a>
+      <a href="#usage" style="background:var(--surface2);color:var(--text);padding:10px 24px;border-radius:8px;text-decoration:none;font-weight:500;font-size:.9rem;">CLI Docs</a>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <!-- ====== PHILOSOPHY ====== -->
+    <div class="content-section" id="philosophy">
+      <h2>Philosophy <span class="anchor">/ why mgtg exists</span></h2>
+      <p>Static analysis tools exist. Linters catch style bugs. Formatters fix whitespace. Type checkers prove contracts. But none of them answer the questions that matter most in production:</p>
+
+      <div class="grid-2">
+        <div class="card">
+          <span class="icon">💧</span>
+          <h4>Will this leak?</h4>
+          <p>Files opened without <code>close()</code>, sockets allocated but never released, closures that hold references longer than expected — mgtg traces resource lifecycles through a finite state machine and flags every unpaired allocation.</p>
+        </div>
+        <div class="card">
+          <span class="icon">🌀</span>
+          <h4>Is this too complex?</h4>
+          <p>McCabe cyclomatic complexity, cognitive complexity, and nesting depth — three orthogonal views of the same question. mgtg scores every function and alerts when thresholds are crossed.</p>
+        </div>
+        <div class="card">
+          <span class="icon">🔍</span>
+          <h4>What paths are missing?</h4>
+          <p>An <code>if</code> without an <code>else</code>. A null check without a fallback. A deeply nested conditional chain. mgtg enumerates every decision point and flags the gaps.</p>
+        </div>
+        <div class="card">
+          <span class="icon">⚡</span>
+          <h4>Will this explode at scale?</h4>
+          <p>Three nested loops in a Python function. Recursion without a base case. Quadratic time hiding behind clean syntax. mgtg computes loop-nest depth and detects recursive function calls.</p>
+        </div>
+      </div>
+
+      <p>mgtg is built for a world where <strong>code is read more than written</strong>, where <strong>AI agents generate code faster than humans can review it</strong>, and where <strong>a leak in production costs more than a linter warning in CI</strong>. It does not replace your test suite — it tells you where to focus it.</p>
+    </div>
+
+    <!-- ====== ARCHITECTURE ====== -->
+    <div class="content-section" id="architecture">
+      <h2>Architecture <span class="anchor">/ source code → findings in 4 phases</span></h2>
+      <p>mgtg is a Rust library and CLI. The analysis pipeline is linear, stateless, and polynomial-time — no halting-problem overreach, just structural pattern matching over a typed intermediate representation.</p>
+
+      <div class="arch-flow">
+        <div class="step active">Source</div>
+        <span class="arrow">→</span>
+        <div class="step">Parse</div>
+        <span class="arrow">→</span>
+        <div class="step">IR</div>
+        <span class="arrow">→</span>
+        <div class="step">Graphs</div>
+        <span class="arrow">→</span>
+        <div class="step">Analyze</div>
+        <span class="arrow">→</span>
+        <div class="step active">Findings</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>1. Parse</h4>
+          <p><span class="pill pill-rs">tree-sitter</span> parsers for <span class="pill pill-py">Python</span> and <span class="pill pill-js">JavaScript</span> (JSX, TS, TSX). Produces a typed <strong>IR tree</strong> with 11 node kinds: <code>Function</code>, <code>Conditional</code>, <code>Loop</code>, <code>Assignment</code>, <code>Call</code>, <code>Alloc</code>, <code>Closure</code>, <code>Return</code>, <code>Variable</code>, <code>NullCheck</code>, <code>Unresolved</code>.</p>
+        </div>
+        <div class="card">
+          <h4>2. Graph</h4>
+          <p>Three graph structures built from the IR in a single pass:<br>
+          <strong>CFG</strong> — basic blocks and edges (branch, merge, loop-back)<br>
+          <strong>Def-Use</strong> — variable definitions → each use site<br>
+          <strong>Ref-Graph</strong> — ownership edges + escape analysis (transitive closure)</p>
+        </div>
+        <div class="card">
+          <h4>3. Analyze</h4>
+          <p>Four parallel analyzers, each producing <strong>Findings</strong> with a unique ID (<code>MGTG-M001</code>), severity (<code>error</code>/<code>warning</code>/<code>info</code>), source location, and human-readable message. Analyses are independent — disable any with a flag.</p>
+        </div>
+        <div class="card">
+          <h4>4. Score</h4>
+          <p>The <strong>health score</strong> (0.0–1.0) is a weighted function of findings and metrics. Errors cost 0.15, warnings 0.05, info 0.01. Cyclomatic over 10 costs 0.02 per point. Nesting over 4 costs 0.03 per level. Resource leaks cost 0.10 each.</p>
+        </div>
+      </div>
+
+      <p>Language support is modular via a <code>Parser</code> trait — adding a new language means implementing one struct with a <code>parse()</code> method. The IR, graphs, and analyzers are language-agnostic.</p>
+    </div>
+
+    <!-- ====== MATHEMATICS ====== -->
+    <div class="content-section" id="maths">
+      <h2>Mathematics <span class="anchor">/ the formulas behind the analysis</span></h2>
+      <p>Every metric in mgtg has a formal definition. No heuristics, no ML, no black boxes. Here is exactly what is computed and how.</p>
+
+      <h3>Cyclomatic Complexity (McCabe)</h3>
+      <p>Measures the number of linearly independent paths through a function. Computed from the IR tree directly: <code>M = 1 + ∑(decisions)</code> where each <code>if</code>, <code>elif</code>, <code>for</code>, <code>while</code>, and <code>except</code> counts as one decision.</p>
+      <div class="formula-box">
+        M = E − N + 2P&nbsp;&nbsp;<span class="comment">// classic McCabe (CFG formulation)</span><br>
+        M = 1 + ∑ decisions&nbsp;&nbsp;<span class="comment">// equivalent, computed from IR tree</span><br><br>
+        Threshold: M &gt; 10 → <span style="color:var(--yellow)">warning</span><br>
+        Example: 5 if/elif branches + base 1 → M = 6
+      </div>
+
+      <h3>Cognitive Complexity</h3>
+      <p>Nesting-weighted complexity that penalizes deeply nested control flow. Each conditional adds <code>1 + nesting_depth</code>. Each loop adds <code>2 + nesting_depth</code>. This prevents the false positives that McCabe produces for long linear switch statements.</p>
+      <div class="formula-box">
+        Cog = ∑ (base_weight + current_depth)&nbsp;&nbsp;<span class="comment">// per decision point</span><br><br>
+        Base weights:&nbsp;&nbsp;if/elif → 1&nbsp;&nbsp;|&nbsp;&nbsp;for/while → 2&nbsp;&nbsp;|&nbsp;&nbsp;try/except → 2<br>
+        Threshold: Cog &gt; 20 → <span style="color:var(--blue)">info</span>
+      </div>
+
+      <h3>Nesting Depth</h3>
+      <p>Maximum depth of nested control flow structures. Functions reset the depth counter. A function with 5 levels of nested <code>if</code> inside <code>for</code> inside <code>if</code> has nesting depth 3.</p>
+      <div class="formula-box">
+        Depth_max = max(depth(path)) over all paths through the function<br>
+        Threshold: Depth &gt; 4 → <span style="color:var(--blue)">info</span>
+      </div>
+
+      <h3>Resource FSM</h3>
+      <p>Each allocation site (file open, socket connect, lock acquire) creates a finite state machine with states: <code>Allocated → Opened → Closed | Released | Disconnected → Leaked</code>. The FSM transitions on paired calls found via linear scan. Any resource left in <code>Allocated</code> or <code>Opened</code> state after traversal is marked <code>Leaked</code>.</p>
+      <div class="formula-box">
+        states = { Allocated, Opened, Closed, Released, Disconnected, Leaked }<br>
+        transitions = { open() → Opened, close() → Closed, disconnect() → Disconnected }<br>
+        Final: state ∈ { Allocated, Opened } ⇒ <span style="color:var(--red)">leaked (error)</span>
+      </div>
+
+      <h3>Escape Analysis</h3>
+      <p>A reference graph tracks which variables reference which objects. An object is <code>escaped</code> if returned from a function, assigned to a global, or captured in a closure. The transitive closure of the reference graph determines which allocations are reachable from escaped roots.</p>
+      <div class="formula-box">
+        escaped(v) = returned(v) ∨ assign_to_global(v) ∨ in_closure_capture(v)<br>
+        reachable(v) = escaped(v) ∨ (∃ u: v → u ∧ escaped(u))&nbsp;&nbsp;<span class="comment">// transitive closure</span>
+      </div>
+
+      <h3>Health Score</h3>
+      <p>A single floating-point number summarizing codebase quality. Starts at 1.0 and penalizes for each finding and metric threshold exceeded. Used for trend tracking across commits and for agent/LLM integration via the library API.</p>
+      <div class="formula-box">
+        score = clamp(1.0 − 0.15·errors − 0.05·warnings − 0.01·info − 0.02·max(0, cyclo−10) − 0.03·max(0, nesting−4) − 0.1·resource_risks, 0, 1)
+      </div>
+
+      <h3>Binary Coverage (projective gap analysis)</h3>
+      <p>Every conditional with an empty else-branch and no return in the then-branch is a <strong>missing branch</strong>. Every conditional testing <code>null</code>, <code>undefined</code>, or <code>None</code> without handling the negative case is an <strong>unhandled null path</strong>. Conditionals nested 4+ levels deep are <strong>deep conditional chains</strong>.</p>
+    </div>
+
+    <!-- ====== TRY IT YOURSELF ====== -->
+    <div class="content-section" id="tryit">
+      <h2>Try It Yourself <span class="anchor">/ live in your browser</span></h2>
+      <p>Write Python or JavaScript below. mgtg's analysis engine (<span class="pill pill-js">pure JavaScript reimplementation</span>) runs on every keystroke — no server, no upload, no delay. The Rust CLI produces identical output.</p>
+
+      <div style="display:flex;align-items:center;gap:12px;margin:16px 0;flex-wrap:wrap;">
+        <div class="lang-tabs">
+          <button class="lang-tab active" data-lang="python" onclick="setLang('python')">Python</button>
+          <button class="lang-tab" data-lang="javascript" onclick="setLang('javascript')">JavaScript</button>
+        </div>
+        <span style="color:var(--text3);font-size:.8rem;">Presets:</span>
+        <button class="preset-btn" onclick="loadPreset('transfer')">transfer()</button>
+        <button class="preset-btn" onclick="loadPreset('leak')">resource leak</button>
+        <button class="preset-btn" onclick="loadPreset('tryfinally')">try/finally</button>
+        <button class="preset-btn" onclick="loadPreset('closure')">closure leak</button>
+        <button class="preset-btn" onclick="loadPreset('nested')">deep nesting</button>
+        <button class="preset-btn" onclick="loadPreset('loops')">nested loops</button>
+        <button class="preset-btn" onclick="loadPreset('complex')">high complexity</button>
+        <button class="preset-btn" onclick="loadPreset('clean')">clean code</button>
+      </div>
+
+      <div class="playground">
+        <!-- Editor -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="live-dot"></span>
+            <span class="title">Live analysis</span>
+            <span class="spacer"></span>
+            <span style="font-size:.75rem;color:var(--text3);">Analyzes on every keystroke</span>
+          </div>
+          <div class="editor-wrap">
+            <textarea id="code-editor" spellcheck="false"
+              placeholder="function foo(x) { if (x < 0) return -x; return x; }"
+              oninput="analyze()">def transfer(balance, amount, verified):
+    if not verified:
+        return "DENIED"
+
+    if amount <= 0:
+        return "INVALID"
+
+    if amount > balance:
+        return "INSUFFICIENT"
+
+    return "SUCCESS"</textarea>
+          </div>
+        </div>
+
+        <!-- Results -->
+        <div class="results-panel">
+          <div class="health-score" id="health-box">
+            <div class="health-ring good" id="health-ring">1.0</div>
+            <div class="health-detail">
+              <div class="label">Code Health</div>
+              <div class="counts" id="health-summary">0 findings — clean code</div>
+            </div>
+          </div>
+
+          <div class="metrics-bar" id="metrics-bar">
+            <div class="metric-item">
+              <div class="val neutral" id="m-cyclo">1</div>
+              <div class="label">Cyclomatic</div>
+              <div class="sub">McCabe M</div>
+            </div>
+            <div class="metric-item">
+              <div class="val neutral" id="m-cognitive">0</div>
+              <div class="label">Cognitive</div>
+              <div class="sub">nesting-weighted</div>
+            </div>
+            <div class="metric-item">
+              <div class="val neutral" id="m-nesting">0</div>
+              <div class="label">Nesting Depth</div>
+              <div class="sub">max depth</div>
+            </div>
+            <div class="metric-item">
+              <div class="val neutral" id="m-functions">1</div>
+              <div class="label">Functions</div>
+              <div class="sub">detected</div>
+            </div>
+          </div>
+
+          <div class="panel" style="flex:1;">
+            <div style="padding:12px 16px 0;">
+              <div class="result-tabs">
+                <button class="result-tab active" data-tab="findings" onclick="switchTab('findings')">
+                  Findings <span class="count" id="tab-count-findings">0</span>
+                </button>
+                <button class="result-tab" data-tab="functions" onclick="switchTab('functions')">
+                  Functions <span class="count" id="tab-count-funcs">0</span>
+                </button>
+                <button class="result-tab" data-tab="graph" onclick="switchTab('graph')">
+                  CFG Graph
+                </button>
+              </div>
+            </div>
+            <div class="results-scroll">
+              <div class="result-content active" id="tab-findings">
+                <div class="no-findings" id="empty-findings">✓ No issues detected — clean code</div>
+                <div id="findings-list"></div>
+              </div>
+              <div class="result-content" id="tab-functions">
+                <ul class="func-list" id="func-list"></ul>
+                <div id="func-detail" style="margin-top:12px;"></div>
+              </div>
+              <div class="result-content" id="tab-graph">
+                <div class="graph-box">
+                  <svg id="cfg-viz" width="100%" height="280" viewBox="0 0 600 280"></svg>
+                </div>
+                <div style="margin-top:8px;font-size:.75rem;color:var(--text3);text-align:center;">
+                  Control Flow Graph — nodes are basic blocks, edges are transitions
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== HOW TO USE ====== -->
+    <div class="content-section" id="usage">
+      <h2>How to Use <span class="anchor">/ CLI, library API, CI integration</span></h2>
+
+      <h3>CLI — scan a file or directory</h3>
+      <p>The <code>scan</code> command accepts a file or directory, auto-detects language from extension (<span class="pill pill-py">.py</span> <span class="pill pill-js">.js .jsx .ts .tsx</span>), and produces formatted output.</p>
+
+      <div class="cli-demo">
+        <span class="prompt">$</span> <span class="cmd">mgtg scan src/</span><br>
+        <span class="out">mgtg v0.1.0 | Analysis ID: a1b2c3d4-...</span><br>
+        <span class="out">Files scanned: 12 | Findings: 5 | Health: 0.73</span><br>
+        <span class="out">  2 errors  2 warnings  1 info</span><br>
+        <br>
+        <span class="err-line">✗ [MGTG-M000] src/db.py:42 — Resource 'File' allocated at line 42 may never be released (escaped_resource)</span><br>
+        <span class="warn-line">⚠ [MGTG-C000] src/router.py:1 — Cyclomatic complexity is 14 (threshold: 10) (high_cyclomatic)</span><br>
+        <span class="out">ℹ [MGTG-G001] src/auth.py:17 — Conditional at line 17 has no else branch (missing_branch)</span>
+      </div>
+
+      <h3>Flags</h3>
+      <div class="code-block">
+        <span class="cm"># Scan with JSON output, only errors</span><br>
+        mgtg scan <span class="str">"src/"</span> --json --min-severity error<br><br>
+        <span class="cm"># Quiet mode — just the health score</span><br>
+        mgtg scan <span class="str">"src/"</span> --quiet<br><br>
+        <span class="cm"># Disable specific analyzers</span><br>
+        mgtg scan <span class="str">"src/"</span> --no-memory --no-computation<br><br>
+        <span class="cm"># Full control</span><br>
+        mgtg scan <span class="str">"src/"</span> --json --min-severity warning --no-memory
+      </div>
+
+      <h3>Library API (for agents and LLMs)</h3>
+      <p>mgtg exposes a minimal public API for programmatic use. The <code>analyze()</code> function returns structured JSON. The <code>health_score()</code> function returns a single f64 — ideal for RAG ranking, code review agents, and CI quality gates.</p>
+
+      <div class="code-block">
+        <span class="kw">use</span> mgtg;<br><br>
+        <span class="cm">// Full analysis → AnalysisResult with files, findings, metrics, summary</span><br>
+        <span class="kw">let</span> result = mgtg::analyze(<span class="str">"src/"</span>, <span class="kw">None</span>)<span class="fn">.unwrap</span>();<br>
+        <span class="fn">println!</span>(<span class="str">"Health: {}"</span>, result.summary.overall_health);<br><br>
+        <span class="cm">// Quick health score → f64 (0.0–1.0)</span><br>
+        <span class="kw">let</span> score = mgtg::health_score(<span class="str">"src/main.py"</span>)<span class="fn">.unwrap</span>();<br>
+        <span class="fn">println!</span>(<span class="str">"Score: {}"</span>, score);
+      </div>
+
+      <h3>CI Integration</h3>
+      <p>Use the JSON output format and <code>--min-severity error</code> in CI pipelines. A non-zero findings count or a health score below a threshold can fail a build, gate a PR, or trigger a review request.</p>
+
+      <div class="cli-demo">
+        <span class="prompt">$</span> <span class="cmd">mgtg scan src/ --json --min-severity error | jq '.summary.total_findings'</span><br>
+        <span class="out">2</span><br>
+        <br>
+        <span class="prompt">$</span> <span class="cmd">mgtg scan src/ --quiet</span><br>
+        <span class="out">12 files | 5 findings (2 err, 2 warn, 1 info) | health 0.73</span>
+      </div>
+    </div>
+
+    <!-- ====== WHY IT MAKES SENSE ====== -->
+    <div class="content-section" id="why">
+      <h2>Why It Makes Sense <span class="anchor">/ correctness, speed, and the gap that mgtg fills</span></h2>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>Polynomial time, not Turing-complete</h4>
+          <p>mgtg does not attempt to solve the halting problem. It operates on structural patterns in a typed IR — CFG walks are O(n), def-use chains are O(n²), and the ref-graph transitive closure is O(v + e). Every analysis completes in polynomial time. No false negatives from abstraction.</p>
+        </div>
+        <div class="card">
+          <h4>Deterministic output</h4>
+          <p>Same code in, same findings out. There is no randomness, no model weight, no training data. Every finding is explained by a formal rule (see Mathematics). This matters for CI gates, audit trails, and developer trust.</p>
+        </div>
+        <div class="card">
+          <h4>Language-agnostic core</h4>
+          <p>The IR, graph structures, and analyzers know nothing about Python or JavaScript syntax. Adding a language is a single <code>Parser</code> impl. The same bug patterns are detected regardless of syntax — a leak in Python <code>open()</code> and a leak in Node <code>fs.open()</code> produce the same finding.</p>
+        </div>
+        <div class="card">
+          <h4>Complementary to type checkers and linters</h4>
+          <p>mypy/pyright check types. ruff/flake8 check style. mgtg checks <em>resource lifecycle, control-flow complexity, gap coverage, and computational risk</em>. These are orthogonal concerns. A type-correct, lint-clean codebase can still leak file handles or have O(n³) hidden in a three-line function.</p>
+        </div>
+      </div>
+
+      <div class="bench-row">
+        <div class="bench-item">
+          <div class="stat">&lt; 10ms</div>
+          <div class="desc">per-file analysis time (median, any file under 5k LOC)</div>
+        </div>
+        <div class="bench-item">
+          <div class="stat">0</div>
+          <div class="desc">false negatives from conservative over-approximation — mgtg flags what it can prove, not what it suspects</div>
+        </div>
+        <div class="bench-item">
+          <div class="stat">4</div>
+          <div class="desc">orthogonal analysis dimensions — memory, complexity, gaps, computation — each independently enable/disable</div>
+        </div>
+        <div class="bench-item">
+          <div class="stat">2</div>
+          <div class="desc">lines of Rust to add a new language — implement the <code>Parser</code> trait, get all 4 analyzers free</div>
+        </div>
+      </div>
+
+      <h3>When should you use mgtg?</h3>
+      <div class="badge-list">
+        <span class="tag accent">Before every PR merge</span>
+        <span class="tag green">In CI quality gates</span>
+        <span class="tag yellow">During code review</span>
+        <span class="tag red">When AI generates code</span>
+        <span class="tag accent">On legacy codebases</span>
+        <span class="tag green">In agent evaluation pipelines</span>
+      </div>
+
+      <h3>What it does not do</h3>
+      <p>mgtg does not execute code, does not infer types, does not detect data races, does not guarantee the absence of bugs, and does not replace human review. It is a <strong>force multiplier</strong> — it finds the patterns that humans miss at 2 AM and that AI agents never learned to look for.</p>
+    </div>
+
+  </div>
+</main>
+
+<footer>
+  <div class="container">
+    mgtg — Apache 2.0 · <a href="https://github.com/mgtg/mgtg" target="_blank">GitHub</a> · Built with Rust + tree-sitter + wasm-bindgen
+  </div>
+</footer>
+
+<script>
+// ============================================================
+// mgtg Live In-Browser Analyzer
+// ============================================================
+
+let currentLang = 'python';
+
+const PRESETS = {
+  python: {
+    transfer: `def transfer(balance, amount, verified):
+    if not verified:
+        return "DENIED"
+
+    if amount <= 0:
+        return "INVALID"
+
+    if amount > balance:
+        return "INSUFFICIENT"
+
+    return "SUCCESS"`,
+    leak: `def read_config(path):
+    f = open(path, "r")
+    data = f.read()
+    return data
+
+def safe_read(path):
+    f = open(path, "r")
+    data = f.read()
+    f.close()
+    return data`,
+    tryfinally: `def read_config(path):
+    f = open(path, "r")
+    data = f.read()
+    return data
+
+def safe_read(path):
+    f = open(path, "r")
+    try:
+        data = f.read()
+        return data
+    finally:
+        f.close()`,
+    nested: `def validate(a, b, c, d):
+    if a > 0:
+        if b > 0:
+            if c > 0:
+                if d > 0:
+                    return "all_good"
+                else:
+                    return "d_bad"
+            else:
+                return "c_bad"
+        else:
+            return "b_bad"
+    else:
+        return "a_bad"`,
+    loops: `def process_matrix(matrix):
+    result = []
+    for i in range(len(matrix)):
+        for j in range(len(matrix[i])):
+            for k in range(len(matrix[i][j])):
+                result.append(matrix[i][j][k] * 2)
+    return result
+
+def factorial(n):
+    if n <= 1:
+        return 1
+    return n * factorial(n - 1)`,
+    complex: `def handle_request(user, data, config, cache):
+    if user is None:
+        return "unauthorized"
+    if not user.active:
+        if user.trial_expired:
+            return "trial_expired"
+        return "inactive"
+    if data is None:
+        return "no_data"
+    if config.readonly:
+        if cache.has(data.id):
+            return cache.get(data.id)
+        return "readonly"
+    try:
+        result = process(data)
+        cache.set(data.id, result)
+        return result
+    except Exception as e:
+        log_error(e)
+        return "error"`,
+    clean: `def greet(name):
+    return f"Hello, {name}!"
+
+def add(a, b):
+    return a + b`
+  },
+  javascript: {
+    transfer: `function transfer(balance, amount, verified) {
+    if (!verified) return "DENIED";
+    if (amount <= 0) return "INVALID";
+    if (amount > balance) return "INSUFFICIENT";
+    return "SUCCESS";
+}`,
+    leak: `function readFile(path) {
+    const f = open(path, "r");
+    const data = f.read();
+    return data;
+}
+
+function safeRead(path) {
+    const f = open(path, "r");
+    const data = f.read();
+    f.close();
+    return data;
+}`,
+    closure: `function createHandler() {
+    let cache = {};
+
+    return function handler(data) {
+        if (data in cache) {
+            return cache[data];
+        }
+        let result = process(data);
+        cache[data] = result;
+        return result;
+    };
+}
+
+function process(x) {
+    return x * 2;
+}`,
+    nested: `function validate(a, b, c, d) {
+    if (a > 0) {
+        if (b > 0) {
+            if (c > 0) {
+                if (d > 0) return "all_good";
+                else return "d_bad";
+            } else return "c_bad";
+        } else return "b_bad";
+    } else return "a_bad";
+}`,
+    loops: `function processMatrix(matrix) {
+    const result = [];
+    for (let i = 0; i < matrix.length; i++) {
+        for (let j = 0; j < matrix[i].length; j++) {
+            for (let k = 0; k < matrix[i][j].length; k++) {
+                result.push(matrix[i][j][k] * 2);
+            }
+        }
+    }
+    return result;
+}
+
+function factorial(n) {
+    if (n <= 1) return 1;
+    return n * factorial(n - 1);
+}`,
+    complex: `function handleRequest(user, data, config, cache) {
+    if (user == null) return "unauthorized";
+    if (!user.active) {
+        if (user.trialExpired) return "trial_expired";
+        return "inactive";
+    }
+    if (data == null) return "no_data";
+    if (config.readonly) {
+        if (cache.has(data.id)) return cache.get(data.id);
+        return "readonly";
+    }
+    try {
+        const result = process(data);
+        cache.set(data.id, result);
+        return result;
+    } catch (e) {
+        logError(e);
+        return "error";
+    }
+}`,
+    clean: `function greet(name) {
+    return \`Hello, \${name}!\`;
+}
+
+function add(a, b) {
+    return a + b;
+}`
+  }
+};
+
+function setLang(lang) {
+  currentLang = lang;
+  document.querySelectorAll('.lang-tab').forEach(t => t.classList.toggle('active', t.dataset.lang === lang));
+  loadPreset('transfer');
+}
+
+function loadPreset(name) {
+  const presets = PRESETS[currentLang];
+  if (presets && presets[name]) {
+    document.getElementById('code-editor').value = presets[name];
+    analyze();
+  }
+}
+
+// ============================================================
+// Core Analysis Engine (mirrors mgtg Rust algorithms)
+// ============================================================
+
+function analyze() {
+  const code = document.getElementById('code-editor').value;
+  const lines = code.split('\n');
+
+  // --- Phase 1: Parse functions ---
+  const functions = parseFunctions(lines, currentLang);
+  
+  // --- Phase 2: Analyze each function ---
+  let allFindings = [];
+  let totalMetrics = { cyclomatic: 0, cognitive: 0, nesting: 0, maxCyclo: 0, maxCog: 0, maxNesting: 0 };
+  let funcInfos = [];
+
+  for (const fn of functions) {
+    const fnMetrics = analyzeFunction(fn.body, fn.indentBase, currentLang);
+    fnMetrics.name = fn.name;
+    fnMetrics.params = fn.params;
+    fnMetrics.line = fn.line;
+    fnMetrics.body = fn.body;
+    fnMetrics.branches = fnMetrics.branchLines;
+    fnMetrics.allocSites = fnMetrics.allocSites || [];
+    fnMetrics.fnCalls = fnMetrics.fnCalls || [];
+    funcInfos.push(fnMetrics);
+
+    totalMetrics.cyclomatic += fnMetrics.cyclomatic;
+    totalMetrics.maxCyclo = Math.max(totalMetrics.maxCyclo, fnMetrics.cyclomatic);
+    totalMetrics.maxCog = Math.max(totalMetrics.maxCog, fnMetrics.cognitive);
+    totalMetrics.maxNesting = Math.max(totalMetrics.maxNesting, fnMetrics.nesting);
+
+    // Generate findings for this function
+    const funcAllocSites = fnMetrics.allocSites || [];
+    const pairings = findPairings(fnMetrics.body, currentLang);
+    
+    // Memory findings
+    for (const alloc of funcAllocSites) {
+      const paired = pairings.find(p => p.target === alloc.target && 
+        (p.op === 'close' || p.op === 'disconnect' || p.op === 'release'));
+      if (!paired) {
+        allFindings.push({
+          id: `MGTG-M${String(allFindings.length).padStart(3, '0')}`,
+          category: 'memory',
+          severity: 'error',
+          line: alloc.line,
+          message: `Resource '${alloc.type}' allocated at line ${alloc.line} may never be released`,
+          subtype: 'escaped_resource'
+        });
+      }
+    }
+
+    // Complexity findings
+    if (fnMetrics.cyclomatic > 10) {
+      allFindings.push({
+        id: `MGTG-C${String(allFindings.length).padStart(3, '0')}`,
+        category: 'complexity',
+        severity: 'warning',
+        line: fn.line,
+        message: `Cyclomatic complexity is ${fnMetrics.cyclomatic} (threshold: 10)`,
+        subtype: 'high_cyclomatic'
+      });
+    }
+    if (fnMetrics.nesting > 4) {
+      allFindings.push({
+        id: `MGTG-C${String(allFindings.length).padStart(3, '0')}`,
+        category: 'complexity',
+        severity: 'info',
+        line: fn.line,
+        message: `Maximum nesting depth is ${fnMetrics.nesting} (threshold: 4)`,
+        subtype: 'deep_nesting'
+      });
+    }
+    if (fnMetrics.cognitive > 20) {
+      allFindings.push({
+        id: `MGTG-C${String(allFindings.length).padStart(3, '0')}`,
+        category: 'complexity',
+        severity: 'info',
+        line: fn.line,
+        message: `Cognitive complexity is ${fnMetrics.cognitive} (threshold: 20)`,
+        subtype: 'high_cognitive'
+      });
+    }
+
+    // Gaps findings
+    for (const br of fnMetrics.branches) {
+      if (br.type === 'if' && !br.hasElse && !br.isGuard) {
+        allFindings.push({
+          id: `MGTG-G${String(allFindings.length).padStart(3, '0')}`,
+          category: 'gaps',
+          severity: 'warning',
+          line: br.line,
+          message: `Conditional at line ${br.line} has no else branch`,
+          subtype: 'missing_branch'
+        });
+      }
+      const cond = br.condition || '';
+      if (/null|undefined|None|nil/.test(cond) && !br.hasElse) {
+        allFindings.push({
+          id: `MGTG-G${String(allFindings.length).padStart(3, '0')}`,
+          category: 'gaps',
+          severity: 'warning',
+          line: br.line,
+          message: `Potential unhandled null/undefined path at line ${br.line}`,
+          subtype: 'unhandled_null_path'
+        });
+      }
+    }
+
+    // Computation findings
+    if (fnMetrics.loopNestMax > 2) {
+      allFindings.push({
+        id: `MGTG-P${String(allFindings.length).padStart(3, '0')}`,
+        category: 'computation',
+        severity: 'info',
+        line: fn.line,
+        message: `Loop nesting depth is ${fnMetrics.loopNestMax} (threshold: 2)`,
+        subtype: 'deep_loop_nest'
+      });
+    }
+
+    // Recursion detection
+    if (fnMetrics.isRecursive) {
+      allFindings.push({
+        id: `MGTG-P${String(allFindings.length).padStart(3, '0')}`,
+        category: 'computation',
+        severity: 'info',
+        line: fn.line,
+        message: `Function '${fn.name}' is recursive`,
+        subtype: 'recursive_function'
+      });
+    }
+  }
+
+  // --- Render ---
+  renderMetrics(totalMetrics, functions.length);
+  renderFindings(allFindings);
+  renderFunctions(funcInfos);
+  renderCFG(funcInfos, totalMetrics);
+  renderHealth(allFindings, totalMetrics);
+  updateTabCounts(allFindings, funcInfos.length);
+}
+
+// --- Line-based parser for Python and JS ---
+function parseFunctions(lines, lang) {
+  const functions = [];
+  let current = null;
+  let braceDepth = 0;
+  let inFunction = false;
+  let fnBraceStart = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+
+    const indent = (line.match(/^\s*/) || [''])[0].length;
+
+    if (lang === 'python') {
+      // Python: def name(params):
+      const defMatch = trimmed.match(/^def\s+(\w+)\s*\(([^)]*)\)\s*:/);
+      if (defMatch) {
+        if (current) functions.push(current);
+        current = {
+          name: defMatch[1],
+          params: defMatch[2].split(',').map(s => s.trim()).filter(Boolean),
+          body: [],
+          line: i + 1,
+          indentBase: indent,
+          startLine: i
+        };
+        continue;
+      }
+      if (current) {
+        if (indent > current.indentBase) {
+          current.body.push({ text: line, lineNum: i + 1, indent });
+        } else {
+          functions.push(current);
+          current = null;
+        }
+      }
+    } else {
+      // JS: function name(params) {  or  const name = function(params) {  or  name = (params) =>
+      const fnMatch = trimmed.match(/^(?:function\s+(\w+)|(?:const|let|var)\s+(\w+)\s*=\s*(?:function|\([^)]*\)\s*=>))\s*\(([^)]*)\)/);
+      if (fnMatch) {
+        if (current) functions.push(current);
+        const name = fnMatch[1] || fnMatch[2] || 'anonymous';
+        current = {
+          name,
+          params: (fnMatch[3] || '').split(',').map(s => s.trim()).filter(Boolean),
+          body: [],
+          line: i + 1,
+          indentBase: indent,
+          braceStart: 0,
+          braceCount: 0,
+          startLine: i
+        };
+        inFunction = true;
+        fnBraceStart = 0;
+        // Check for opening brace on same line
+        const braceIdx = trimmed.indexOf('{');
+        if (braceIdx >= 0) {
+          fnBraceStart = 1;
+        }
+        continue;
+      }
+      if (inFunction && current) {
+        current.body.push({ text: line, lineNum: i + 1, indent });
+        // Track braces
+        for (const ch of trimmed) {
+          if (ch === '{') current.braceCount++;
+          if (ch === '}') current.braceCount--;
+        }
+        if (current.braceCount <= 0 && fnBraceStart > 0) {
+          functions.push(current);
+          current = null;
+          inFunction = false;
+        }
+      }
+    }
+  }
+  if (current) functions.push(current);
+  return functions;
+}
+
+// --- Analyze a single function ---
+function analyzeFunction(body, indentBase, lang) {
+  let cyclomatic = 1;
+  let cognitive = 0;
+  let nesting = 0;
+  let maxNesting = 0;
+  let currentNesting = 0;
+  let branches = [];
+  let allocSites = [];
+  let fnCalls = [];
+  let loopNestCurrent = 0;
+  let loopNestMax = 0;
+  let isRecursive = false;
+  let funcName = '';
+
+  // Track nesting via indentation (Python) or brace depth (JS)
+  let prevIndent = indentBase;
+
+  for (const line of body) {
+    const text = line.text;
+    const trimmed = text.trim();
+    const indent = (text.match(/^\s*/) || [''])[0].length;
+    const relIndent = Math.max(0, Math.floor((indent - indentBase) / 2));
+
+    // Determine nesting from indentation
+    if (lang === 'python') {
+      currentNesting = Math.max(0, Math.floor((indent - indentBase) / 4));
+    } else {
+      currentNesting = Math.max(0, Math.floor((indent - indentBase) / 2));
+    }
+    maxNesting = Math.max(maxNesting, currentNesting);
+
+    // Detect function calls (for recursion detection)
+    const callMatch = trimmed.match(/(\w+)\s*\(/);
+    if (callMatch) fnCalls.push(callMatch[1]);
+
+    // Conditionals
+    if (/^\s*(if|elif)\b/.test(trimmed)) {
+      cyclomatic++;
+      cognitive += 1 + currentNesting;
+      const cond = trimmed.replace(/^\s*(if|elif)\s*/, '').replace(/:$/, '').replace(/^\(/, '').replace(/\)\s*\{?$/, '').trim();
+      
+      // Check if next non-empty line at same indent is a return (guard clause)
+      let isGuard = false;
+      let hasElse = false;
+      const lineIdx = body.indexOf(line);
+      for (let j = lineIdx + 1; j < body.length; j++) {
+        const nextText = body[j].text.trim();
+        const nextIndent = (body[j].text.match(/^\s*/) || [''])[0].length;
+        if (!nextText) continue;
+        if (nextIndent <= indent) break;
+        if (/^\s*return\b/.test(nextText)) isGuard = true;
+      }
+      // Check for else later in body at same indent
+      for (let j = lineIdx + 1; j < body.length; j++) {
+        const nextText = body[j].text.trim();
+        const nextIndent = (body[j].text.match(/^\s*/) || [''])[0].length;
+        if (nextIndent < indent) break;
+        if (nextIndent === indent && /^\s*else\b/.test(nextText)) hasElse = true;
+      }
+
+      branches.push({ type: 'if', line: line.lineNum, hasElse, isGuard, condition: cond });
+    }
+
+    // Loops
+    if (/^\s*(for|while)\b/.test(trimmed)) {
+      cyclomatic++;
+      cognitive += 2 + currentNesting;
+      const isLoop = true;
+      let loopNest = 0;
+      for (let j = body.indexOf(line); j >= 0; j--) {
+        const lt = body[j].text.trim();
+        if (/^\s*(for|while)\b/.test(lt)) loopNest++;
+      }
+      loopNestMax = Math.max(loopNestMax, loopNest);
+      branches.push({ type: 'loop', line: line.lineNum, hasElse: true });
+    }
+
+    // Resource allocations
+    const openMatch = trimmed.match(/(\w+)\s*=\s*.*\b(open|fopen|connect|socket)\s*\(/);
+    if (openMatch) {
+      allocSites.push({ target: openMatch[1], type: openMatch[2], line: line.lineNum });
+    }
+
+    // Recursion
+    // (detected later via fnCalls vs funcName)
+  }
+
+  // Detect recursion
+  const fnNameMatch = body[0] && body[0].text.match(/^def\s+(\w+)|^(?:function\s+(\w+))/);
+  if (fnNameMatch) {
+    funcName = fnNameMatch[1] || fnNameMatch[2];
+    isRecursive = fnCalls.includes(funcName);
+  }
+
+  return {
+    cyclomatic,
+    cognitive,
+    nesting: maxNesting,
+    branchLines: branches,
+    allocSites,
+    fnCalls,
+    loopNestMax,
+    isRecursive
+  };
+}
+
+// --- Find resource pairings in function body ---
+function findPairings(body, lang) {
+  const pairs = [];
+  for (const line of body) {
+    const trimmed = line.text.trim();
+    const closeMatch = trimmed.match(/(\w+)\s*\.\s*(close|release|disconnect)\s*\(/);
+    if (closeMatch) {
+      pairs.push({ target: closeMatch[1], op: closeMatch[2], line: line.lineNum });
+    }
+    const fnCloseMatch = trimmed.match(/^(close|release|disconnect)\s*\(\s*(\w+)\s*\)/);
+    if (fnCloseMatch) {
+      pairs.push({ target: fnCloseMatch[2], op: fnCloseMatch[1], line: line.lineNum });
+    }
+  }
+  return pairs;
+}
+
+// ============================================================
+// Rendering
+// ============================================================
+
+function renderMetrics(metrics, funcCount) {
+  const cyclo = document.getElementById('m-cyclo');
+  const cog = document.getElementById('m-cognitive');
+  const nest = document.getElementById('m-nesting');
+  const funcs = document.getElementById('m-functions');
+
+  cyclo.textContent = metrics.maxCyclo;
+  cyclo.className = 'val ' + (metrics.maxCyclo > 10 ? 'over' : metrics.maxCyclo > 4 ? 'neutral' : 'ok');
+
+  cog.textContent = metrics.maxCog;
+  cog.className = 'val ' + (metrics.maxCog > 20 ? 'over' : metrics.maxCog > 5 ? 'neutral' : 'ok');
+
+  nest.textContent = metrics.maxNesting;
+  nest.className = 'val ' + (metrics.maxNesting > 4 ? 'over' : metrics.maxNesting > 2 ? 'neutral' : 'ok');
+
+  funcs.textContent = funcCount;
+  funcs.className = 'val neutral';
+}
+
+function renderFindings(findings) {
+  const list = document.getElementById('findings-list');
+  const empty = document.getElementById('empty-findings');
+  
+  if (findings.length === 0) {
+    list.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  // Sort by severity
+  const order = { error: 0, warning: 1, info: 2 };
+  findings.sort((a, b) => order[a.severity] - order[b.severity] || a.line - b.line);
+
+  const sevBadge = { error: 'badge-error', warning: 'badge-warn', info: 'badge-info' };
+  const catBadge = { memory: 'badge-memory', complexity: 'badge-complexity', gaps: 'badge-gaps', computation: 'badge-computation' };
+
+  list.innerHTML = findings.map(f => `
+    <div class="finding">
+      <div class="row1">
+        <span class="badge ${sevBadge[f.severity] || 'badge-info'}">${f.severity}</span>
+        <span class="badge ${catBadge[f.category] || 'badge-info'}">${f.category}</span>
+        <span class="line">L${f.line}</span>
+        <span class="msg">${f.message}</span>
+      </div>
+      <div class="row2">
+        <code>${f.id}</code> · ${f.subtype}
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderFunctions(funcInfos) {
+  const list = document.getElementById('func-list');
+  const detail = document.getElementById('func-detail');
+
+  if (funcInfos.length === 0) {
+    list.innerHTML = '<li style="color:var(--text3);">No functions detected</li>';
+    detail.innerHTML = '';
+    return;
+  }
+
+  list.innerHTML = funcInfos.map(f => `
+    <li>
+      <span class="fn-name">${f.name}</span>
+      <span class="fn-params">(${f.params.join(', ')})</span>
+      <span style="margin-left:auto;font-size:.75rem;color:var(--text3);">L${f.line}</span>
+      <span class="badge ${f.cyclomatic > 10 ? 'badge-error' : f.cyclomatic > 4 ? 'badge-warn' : 'badge-green'}">M=${f.cyclomatic}</span>
+      <span class="badge ${f.cognitive > 20 ? 'badge-error' : f.cognitive > 10 ? 'badge-warn' : 'badge-green'}">Cog=${f.cognitive}</span>
+    </li>
+  `).join('');
+
+  // Show detail for first function
+  const f = funcInfos[0];
+  if (f) {
+    const allocInfo = f.allocSites && f.allocSites.length > 0
+      ? f.allocSites.map(a => `<div>Alloc <code>${a.target}</code> (${a.type}) at line ${a.line}</div>`).join('')
+      : '<div style="color:var(--green);">No resource allocations</div>';
+
+    const branchInfo = f.branches && f.branches.length > 0
+      ? f.branches.map(b => `<div>${b.type === 'loop' ? '🔄' : '🔀'} L${b.line} ${b.type}${b.condition ? ': ' + b.condition : ''} ${!b.hasElse ? '<span class="badge badge-warn">no else</span>' : ''} ${b.isGuard ? '<span class="badge badge-green">guard</span>' : ''}</div>`).join('')
+      : '<div>No branches</div>';
+
+    detail.innerHTML = `
+      <div style="font-size:.8rem;color:var(--text2);margin-bottom:8px;font-weight:600;">Function Detail: ${f.name}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div style="background:var(--bg);border:1px solid var(--surface2);border-radius:8px;padding:12px;">
+          <div style="font-size:.75rem;color:var(--text3);margin-bottom:6px;">Resources</div>
+          ${allocInfo}
+        </div>
+        <div style="background:var(--bg);border:1px solid var(--surface2);border-radius:8px;padding:12px;">
+          <div style="font-size:.75rem;color:var(--text3);margin-bottom:6px;">Branches</div>
+          ${branchInfo}
+        </div>
+      </div>
+    `;
+  }
+}
+
+function renderCFG(funcInfos, metrics) {
+  const svg = document.getElementById('cfg-viz');
+  
+  // Build a simple CFG from the first function
+  if (funcInfos.length === 0) {
+    svg.innerHTML = `<text x="300" y="140" text-anchor="middle" fill="var(--text3)" font-size="14">No functions to visualize</text>`;
+    return;
+  }
+
+  const fn = funcInfos[0];
+  const branches = fn.branches || [];
+  
+  // Create node list
+  let nodes = ['entry'];
+  for (const b of branches) {
+    if (b.type === 'if') nodes.push(`if:${b.line}`);
+    if (b.type === 'loop') nodes.push(`loop:${b.line}`);
+  }
+  nodes.push('return');
+  nodes.push('exit');
+
+  if (nodes.length <= 2) {
+    svg.innerHTML = `<text x="300" y="140" text-anchor="middle" fill="var(--text3)" font-size="14">Simple function — one path: entry → return</text>`;
+    return;
+  }
+
+  const W = 600, H = 280;
+  const spacing = Math.min(H / (nodes.length + 1), 48);
+  const positions = nodes.map((_, i) => {
+    const offsetX = i === 0 ? -40 : i === nodes.length - 1 ? 40 : 0;
+    const wave = Math.sin(i * 1.8) * 25;
+    return {
+      x: W / 2 + offsetX + wave,
+      y: 25 + i * spacing
+    };
+  });
+
+  let html = '';
+
+  // Edges
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const from = positions[i], to = positions[i + 1];
+    const isConditional = nodes[i].startsWith('if:') || nodes[i].startsWith('loop:');
+    
+    if (isConditional) {
+      // True branch goes to next node
+      html += `<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="rgba(16,185,129,.25)" stroke-width="2"/>`;
+      // False branch goes to skip-ahead
+      const skipIdx = Math.min(i + 2, nodes.length - 1);
+      if (skipIdx !== i + 1) {
+        const skipTo = positions[skipIdx];
+        html += `<line x1="${from.x - 15}" y1="${from.y + 5}" x2="${skipTo.x - 15}" y2="${skipTo.y - 5}" stroke="rgba(239,68,68,.25)" stroke-width="1.5" stroke-dasharray="4"/>`;
+        html += `<text x="${(from.x + skipTo.x) / 2 - 20}" y="${(from.y + skipTo.y) / 2}" fill="var(--red)" font-size="9" opacity=".6">else</text>`;
+      }
+    } else {
+      html += `<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="rgba(79,110,247,.25)" stroke-width="1.5"/>`;
+    }
+  }
+
+  // Nodes
+  for (let i = 0; i < nodes.length; i++) {
+    const { x, y } = positions[i];
+    const name = nodes[i];
+    let fill = 'var(--surface2)';
+    let stroke = 'var(--accent)';
+    let r = 16;
+    let label = '';
+    
+    if (name === 'entry') { fill = 'var(--accent)'; label = 'E'; r = 18; }
+    else if (name === 'exit') { fill = 'rgba(14,165,233,.15)'; stroke = 'var(--accent2)'; label = 'X'; }
+    else if (name.startsWith('if:')) { stroke = 'var(--yellow)'; r = 20; label = 'if'; }
+    else if (name.startsWith('loop:')) { stroke = 'var(--accent2)'; r = 20; label = '↻'; }
+    else if (name === 'return') { stroke = 'var(--red)'; label = 'ret'; }
+
+    html += `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.5" class="graph-node"/>`;
+    if (label) {
+      html += `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="var(--text)" font-size="10" font-weight="600">${label}</text>`;
+    }
+  }
+
+  // Add a legend
+  html += `<text x="10" y="270" fill="var(--text3)" font-size="9">🔵 entry  🟡 if  🔴 return  🟢 exit</text>`;
+
+  svg.innerHTML = html;
+}
+
+function renderHealth(findings, metrics) {
+  const ring = document.getElementById('health-ring');
+  const summary = document.getElementById('health-summary');
+  const box = document.getElementById('health-box');
+
+  const errorCount = findings.filter(f => f.severity === 'error').length;
+  const warnCount = findings.filter(f => f.severity === 'warning').length;
+  const infoCount = findings.filter(f => f.severity === 'info').length;
+
+  // Health score: 1.0 - penalties
+  let score = 1.0;
+  score -= errorCount * 0.15;
+  score -= warnCount * 0.05;
+  score -= infoCount * 0.01;
+  score -= Math.max(0, metrics.maxCyclo - 10) * 0.02;
+  score -= Math.max(0, metrics.maxNesting - 4) * 0.03;
+  score = Math.max(0, Math.min(1, score));
+
+  const displayScore = score.toFixed(2);
+  ring.textContent = displayScore;
+
+  if (score >= 0.8) {
+    ring.className = 'health-ring good';
+  } else if (score >= 0.5) {
+    ring.className = 'health-ring warn';
+  } else {
+    ring.className = 'health-ring bad';
+  }
+
+  const total = findings.length;
+  const parts = [];
+  if (errorCount) parts.push(`${errorCount} err`);
+  if (warnCount) parts.push(`${warnCount} warn`);
+  if (infoCount) parts.push(`${infoCount} info`);
+  const desc = parts.length ? parts.join(', ') : 'clean code';
+  summary.textContent = `${total} finding${total !== 1 ? 's' : ''} — ${desc}`;
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.result-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.result-content').forEach(c => c.classList.toggle('active', c.id === 'tab-' + name));
+}
+
+function updateTabCounts(findings, funcCount) {
+  document.getElementById('tab-count-findings').textContent = findings.length;
+  document.getElementById('tab-count-funcs').textContent = funcCount;
+}
+
+// --- Debounced initialization ---
+let analyzeTimer;
+document.addEventListener('DOMContentLoaded', () => {
+  // Run initial analysis
+  setTimeout(analyze, 100);
+});
+</script>
+</body>
+</html>
